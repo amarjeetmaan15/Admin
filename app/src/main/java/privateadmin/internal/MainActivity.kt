@@ -35,6 +35,9 @@ class MainActivity:ComponentActivity() {
  private var currentMdmRevision=0L
  private var lang=UiLanguage.EN
  private var body:LinearLayout?=null
+ private var pageScroll:ScrollView?=null
+ private var routeListScrollY=0
+ private var routeListSearch=""
  private fun tr(a:String,b:String,c:String)=uiText(a,b,c,lang)
  private fun dp(value:Int):Int=(value*resources.displayMetrics.density+0.5f).toInt()
  private class ClockGlyphView(context:android.content.Context):View(context){
@@ -63,7 +66,7 @@ class MainActivity:ComponentActivity() {
   root.addView(TextView(this).apply{text=title;textSize=if(compact)18f else 24f;typeface=android.graphics.Typeface.DEFAULT_BOLD;setTextColor(0xff161b22.toInt());setPadding(0,0,0,dp(if(compact)2 else 8))})
   if(subtitle.isNotBlank())root.addView(TextView(this).apply{text=subtitle;textSize=14f;setTextColor(0xff535e6e.toInt());setPadding(0,0,0,dp(12))})
   if(back)root.addView(toolbarAction(tr("‹  Back","‹  वापस","‹  ਵਾਪਸ")){goBack()},LinearLayout.LayoutParams(dp(112),dp(42)).apply{bottomMargin=dp(12)})
-  val scroll=ScrollView(this).apply{isFillViewport=true};body=LinearLayout(this).apply{orientation=1;tag="admin_page_body"};scroll.addView(body,android.widget.FrameLayout.LayoutParams(-1,-2));root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));setContentView(root)
+  val scroll=ScrollView(this).apply{isFillViewport=true};pageScroll=scroll;body=LinearLayout(this).apply{orientation=1;tag="admin_page_body"};scroll.addView(body,android.widget.FrameLayout.LayoutParams(-1,-2));root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));setContentView(root)
  }
  private fun text(s:String,size:Int=16,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size.toFloat();setTextColor(0xff161b22.toInt());if(bold)typeface=android.graphics.Typeface.DEFAULT_BOLD;setPadding(0,2,0,2)}
  private fun add(v:View){body?.addView(v,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=8})}
@@ -388,8 +391,8 @@ class MainActivity:ComponentActivity() {
    candidates.any{it.isNotBlank()&&normalizePlaceText(it)==wanted}
   }
  }
- private fun routeList(){screen(tr("Route List","रूट सूची","ਰੂਟ ਸੂਚੀ"));val q=input("Search routes");add(q);task{prepareData();showRoutes("")};q.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,a:Int){};override fun onTextChanged(s:CharSequence?,st:Int,b:Int,c:Int){lifecycleScope.launch{showRoutes(s.toString())}};override fun afterTextChanged(e:android.text.Editable?){}})}
- private suspend fun showRoutes(q:String){val all=dao.allRoutes();val places=dao.allPlaces();val rows=all.filter{r->val j=JSONObject(r.payload);val names=mutableListOf<String>(r.id,r.fromId,r.toId,placeName(places.firstOrNull{it.id==r.fromId}?:PlaceRow(r.fromId,"place","{}")),placeName(places.firstOrNull{it.id==r.toId}?:PlaceRow(r.toId,"place","{}")));val a=j.optJSONArray("stops")?:JSONArray();for(i in 0 until a.length()){val id=a.optJSONObject(i)?.optString("place")?:a.optString(i);names.add(id);places.firstOrNull{it.id==id}?.let{names.add(placeName(it))}};q.isBlank()||names.any{it.contains(q,true)}||j.optString("service").contains(q,true)};body?.removeViews(1,(body?.childCount?:1)-1);add(countLabel(rows.size,"routes"));if(rows.isEmpty())add(text("No matching routes",14));rows.forEach{r->val j=JSONObject(r.payload);val a=placeName(places.firstOrNull{it.id==r.fromId}?:PlaceRow(r.fromId,"place","{}"));val b=placeName(places.firstOrNull{it.id==r.toId}?:PlaceRow(r.toId,"place","{}"));add(panelCard("$a  →  $b",listOf(r.time?.let{"Time: $it"},j.optString("service").takeIf{it.isNotBlank()}).filterNotNull().joinToString("  ·  ")){routeDetail(r)})}}
+ private fun routeList(){screen(tr("Route List","रूट सूची","ਰੂਟ ਸੂਚੀ"));val q=input("Search routes",routeListSearch);add(q);task{prepareData();showRoutes(routeListSearch);pageScroll?.post{pageScroll?.scrollTo(0,routeListScrollY)}};q.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,a:Int){};override fun onTextChanged(s:CharSequence?,st:Int,b:Int,c:Int){routeListSearch=s?.toString().orEmpty();routeListScrollY=0;lifecycleScope.launch{showRoutes(routeListSearch)}};override fun afterTextChanged(e:android.text.Editable?){}})}
+ private suspend fun showRoutes(q:String){val all=dao.allRoutes();val places=dao.allPlaces();val rows=all.filter{r->val j=JSONObject(r.payload);val names=mutableListOf<String>(r.id,r.fromId,r.toId,placeName(places.firstOrNull{it.id==r.fromId}?:PlaceRow(r.fromId,"place","{}")),placeName(places.firstOrNull{it.id==r.toId}?:PlaceRow(r.toId,"place","{}")));val a=j.optJSONArray("stops")?:JSONArray();for(i in 0 until a.length()){val id=a.optJSONObject(i)?.optString("place")?:a.optString(i);names.add(id);places.firstOrNull{it.id==id}?.let{names.add(placeName(it))}};q.isBlank()||names.any{it.contains(q,true)}||j.optString("service").contains(q,true)};body?.removeViews(1,(body?.childCount?:1)-1);add(countLabel(rows.size,"routes"));if(rows.isEmpty())add(text("No matching routes",14));rows.forEachIndexed{index,r->val j=JSONObject(r.payload);val a=placeName(places.firstOrNull{it.id==r.fromId}?:PlaceRow(r.fromId,"place","{}"));val b=placeName(places.firstOrNull{it.id==r.toId}?:PlaceRow(r.toId,"place","{}"));add(panelCard("${index+1}. $a  →  $b",listOf(r.time?.let{"Time: $it"},j.optString("service").takeIf{it.isNotBlank()}).filterNotNull().joinToString("  ·  ")){routeListScrollY=pageScroll?.scrollY?:0;routeListSearch=q;routeDetail(r)})}}
  private fun routeDetail(r:RouteRow){
   task{
    val j=JSONObject(r.payload);val places=dao.allPlaces()
