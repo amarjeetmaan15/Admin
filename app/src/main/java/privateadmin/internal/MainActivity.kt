@@ -946,8 +946,8 @@ class MainActivity:ComponentActivity() {
    list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
   }
   val sectionActions=LinearLayout(this).apply{orientation=0}
-  sectionActions.addView(button("Clear All Errors",true){if(errors.length()>0)confirm("Move all errors in this section to the Errors Recycle Bin?"){task{api.history(JSONObject().put("action","sync-error-manage").put("manage_action","clear-all"));toast("Errors moved to Recycle Bin.");loadHistoryMonitor()}}},LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(5)})
-  sectionActions.addView(button("Delete All Errors",false){if(errors.length()>0)confirm("Permanently delete all active sync errors and all recycled sync errors? This cannot be undone."){task{api.history(JSONObject().put("action","sync-error-manage").put("manage_action","delete-all"));toast("Errors permanently deleted.");loadHistoryMonitor()}}},LinearLayout.LayoutParams(0,dp(46),1f))
+  sectionActions.addView(button("Clear All Errors",true){if(errors.length()>0)confirm("Move all errors in this section to the Errors Recycle Bin?"){task{api.history(JSONObject().put("action","sync-error-manage").put("manage_action","clear-all").put("status",historyMonitorStatusValue));toast("Errors moved to Recycle Bin.");loadHistoryMonitor()}}},LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(5)})
+  sectionActions.addView(button("Delete All Errors",false){if(errors.length()>0)confirm("Permanently delete all active sync errors and all recycled sync errors? This cannot be undone."){task{api.history(JSONObject().put("action","sync-error-manage").put("manage_action","delete-all").put("status",historyMonitorStatusValue));toast("Errors permanently deleted.");loadHistoryMonitor()}}},LinearLayout.LayoutParams(0,dp(46),1f))
   list.addView(sectionActions)
   list.addView(text("FAILED CHANGE RECORDS",12,true).apply{setPadding(0,dp(8),0,dp(3))})
   if(errors.length()==0)list.addView(text("No matching sync errors.",12))
