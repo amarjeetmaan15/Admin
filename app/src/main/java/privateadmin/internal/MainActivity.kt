@@ -126,6 +126,7 @@ class MainActivity:ComponentActivity() {
    val tiles=listOf(
     Triple(tr("Sync now","अभी सिंक करें","ਹੁਣੇ ਸਿੰਕ ਕਰੋ"),0xff2463a6.toInt(),{task{toast("Synced · revision "+prepareData())}}),
     Triple(tr("Route List","रूट सूची","ਰੂਟ ਸੂਚੀ"),0xff147d75.toInt(),{routeList()}),
+    Triple(tr("Find Route","रूट खोजें","ਰੂਟ ਲੱਭੋ"),0xff2563a8.toInt(),{findRoute()}),
     Triple(tr("Bus Stop List","बस स्टॉप सूची","ਬੱਸ ਸਟਾਪ ਸੂची"),0xff3973b9.toInt(),{placeList()}),
     Triple(tr("Recycle Bin","रिसायकल बिन","ਰੀਸਾਈਕਲ ਬਿਨ"),0xff68758b.toInt(),{recycle()}),
     Triple(tr("Review Center","रिव्यू सेंटर","ਰੀਵਿਊ ਸੈਂਟਰ"),0xff8057a6.toInt(),{reviews()}),
@@ -391,6 +392,71 @@ class MainActivity:ComponentActivity() {
    if(aliases!=null)for(i in 0 until aliases.length())candidates.add(aliases.optString(i))
    candidates.any{it.isNotBlank()&&normalizePlaceText(it)==wanted}
   }
+ }
+ private fun findRoute(){
+  screen("Find Route",true,"Search by a bus stand or choose both From and To. Open a result to view or correct it.")
+  add(text("SEARCH ROUTES",15,true))
+  add(text("Use any one search method, or combine them to narrow results.",12).apply{setTextColor(0xff64748b.toInt())})
+  val busStand=input("Bus stand / any stop name")
+  val from=input("From")
+  val to=input("To")
+  add(text("Bus stand / stop",12,true));add(busStand)
+  add(text("From",12,true));add(from)
+  add(text("To",12,true));add(to)
+  val results=LinearLayout(this).apply{orientation=1}
+  add(results)
+  var searchJob:Job?=null
+  suspend fun render(){
+   val qStand=busStand.text.toString().trim()
+   val qFrom=from.text.toString().trim()
+   val qTo=to.text.toString().trim()
+   val all=dao.allRoutes()
+   val places=dao.allPlaces()
+   fun name(id:String)=placeName(places.firstOrNull{it.id==id}?:PlaceRow(id,"place","{}"))
+   val rows=all.filter{r->
+    val j=JSONObject(r.payload)
+    val stopIds=mutableListOf(r.fromId)
+    val stops=j.optJSONArray("stops")?:JSONArray()
+    for(i in 0 until stops.length())stopIds.add(stops.optJSONObject(i)?.optString("place")?:stops.optString(i))
+    stopIds.add(r.toId)
+    val standMatch=qStand.isBlank()||stopIds.any{id->name(id).contains(qStand,true)||id.contains(qStand,true)}
+    val fromMatch=qFrom.isBlank()||name(r.fromId).contains(qFrom,true)||r.fromId.contains(qFrom,true)
+    val toMatch=qTo.isBlank()||name(r.toId).contains(qTo,true)||r.toId.contains(qTo,true)
+    standMatch&&fromMatch&&toMatch
+   }
+   results.removeAllViews()
+   results.addView(countLabel(rows.size,"matching routes"))
+   if(qStand.isBlank()&&qFrom.isBlank()&&qTo.isBlank()){
+    results.addView(text("Enter a bus stand, or enter both From and To to find a route.",13))
+    return
+   }
+   if(rows.isEmpty())results.addView(text("No matching route found. Try a shorter stop name or check From and To.",13))
+   rows.forEachIndexed{index,r->
+    val card=LinearLayout(this).apply{
+     orientation=1;setPadding(dp(12),dp(11),dp(12),dp(11))
+     background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(12).toFloat();setStroke(dp(1),0xffdfe6ef.toInt())}
+    }
+    card.addView(text(name(r.fromId)+" → "+name(r.toId),15,true))
+    val j=JSONObject(r.payload)
+    card.addView(text(listOf("Route ID: "+r.id,r.time?.let{"Departure: $it"},j.optString("service").takeIf{it.isNotBlank()}?.let{"Bus: $it"}).filterNotNull().joinToString("  ·  "),11).apply{setTextColor(0xff64748b.toInt());setPadding(0,dp(4),0,dp(7))})
+    val actions=LinearLayout(this).apply{orientation=0}
+    actions.addView(button("View Route",false){routeDetail(r)},LinearLayout.LayoutParams(0,dp(42),1f).apply{marginEnd=dp(5)})
+    actions.addView(button("Correct Route",true){editRoute(r,backAction={findRoute()})},LinearLayout.LayoutParams(0,dp(42),1f).apply{marginStart=dp(5)})
+    card.addView(actions)
+    results.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+   }
+  }
+  fun scheduleRender(){
+   searchJob?.cancel()
+   searchJob=lifecycleScope.launch{runCatching{render()}.onFailure{results.removeAllViews();results.addView(text("Could not search routes: "+(it.message?: "Unknown error"),12))}}
+  }
+  val watcher=object:android.text.TextWatcher{
+   override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+   override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){scheduleRender()}
+   override fun afterTextChanged(s:android.text.Editable?){}
+  }
+  busStand.addTextChangedListener(watcher);from.addTextChangedListener(watcher);to.addTextChangedListener(watcher)
+  task{prepareData();render()}
  }
  private fun routeList(){screen(tr("Route List","रूट सूची","ਰੂਟ ਸੂਚੀ"));val q=input("Search routes",routeListSearch);add(q);task{prepareData();showRoutes(routeListSearch);pageScroll?.post{pageScroll?.scrollTo(0,routeListScrollY)}};q.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,a:Int){};override fun onTextChanged(s:CharSequence?,st:Int,b:Int,c:Int){routeListSearch=s?.toString().orEmpty();routeListScrollY=0;lifecycleScope.launch{showRoutes(routeListSearch)}};override fun afterTextChanged(e:android.text.Editable?){}})}
  private suspend fun showRoutes(q:String){val all=dao.allRoutes();val places=dao.allPlaces();val query=q.trim();val numericQuery=query.removePrefix("R").removePrefix("r");val numberOnly=numericQuery.isNotEmpty()&&numericQuery.all{it.isDigit()};val rows=all.mapIndexedNotNull{index,r->val j=JSONObject(r.payload);val routeNumber=index+1;val names=mutableListOf<String>(r.id,r.fromId,r.toId,placeName(places.firstOrNull{it.id==r.fromId}?:PlaceRow(r.fromId,"place","{}")),placeName(places.firstOrNull{it.id==r.toId}?:PlaceRow(r.toId,"place","{}")));val a=j.optJSONArray("stops")?:JSONArray();for(i in 0 until a.length()){val id=a.optJSONObject(i)?.optString("place")?:a.optString(i);names.add(id);places.firstOrNull{it.id==id}?.let{names.add(placeName(it))}};val numberMatch=numberOnly&&(numericQuery.toIntOrNull()==routeNumber);val textMatch=!numberOnly&&(names.any{it.contains(query,true)}||j.optString("service").contains(query,true));if(query.isBlank()||numberMatch||textMatch)routeNumber to r else null};body?.removeViews(1,(body?.childCount?:1)-1);add(countLabel(rows.size,"routes"));if(rows.isEmpty())add(text("No matching routes",14));rows.forEach{(routeNumber,r)->val j=JSONObject(r.payload);val a=placeName(places.firstOrNull{it.id==r.fromId}?:PlaceRow(r.fromId,"place","{}"));val b=placeName(places.firstOrNull{it.id==r.toId}?:PlaceRow(r.toId,"place","{}"));add(panelCard("R$routeNumber  $a  →  $b",listOf(r.time?.let{"Time: $it"},j.optString("service").takeIf{it.isNotBlank()}).filterNotNull().joinToString("  ·  ")){routeListScrollY=pageScroll?.scrollY?:0;routeListSearch=q;routeDetail(r)})}}
