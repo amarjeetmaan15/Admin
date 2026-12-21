@@ -1,0 +1,4 @@
+{
+  "name": "Admin",
+  "description": "Private owner console for managing Bustime routes, bus stops, review queues, bus directory, advertisements, sync health, and analytics."
+}

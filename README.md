@@ -1,45 +1,33 @@
-# Private Bustime Admin App
+# Bustime Admin (React Web App)
 
-This repository contains the separate Android owner app for managing Bustime routes, stops, submissions and deleted records.
+Web rewrite of the private Bustime Operations owner console (`amarjeetmaan15/Admin`), built with React, Vite, TypeScript, and Tailwind CSS.
 
-## Owner-controlled identity
-- App display name: Admin.
-- Android application ID/package: `com.admin` (valid Android package form for the requested Admin identity).
-- Keep this repository private. Never publish the APK to Google Play.
+## Ported Features
+- **Owner Sign-In**: Supabase Auth email/password login validating the configured owner UID, with automatic token refresh.
+- **Data Sync & Local Cache**: Seeds the bundled `public/routes.json` snapshot on first load and applies paged delta sync from `bustime-data-sync` (plus full snapshot reload).
+- **Routes**: Route List (R-number/text search, scroll restoration), Find Route (stop/From/To chronological search), Route Detail (passenger timeline, Correct, Copy, Return, Delete), full-page Route Editor (Add Start, inline insert, autocomplete excluding duplicates, time picker, Move Up/Down/Remove, circular route check), and Route Preview with optimistic revision publishing.
+- **Bus Stops**: Bus Stop List, Detail (EN/HI/PA names, blocking-route check before delete), Add/Correction Editor (preserving blank translations), and Preview.
+- **Review Center**: Shared queue across route requests, route corrections, bus operator requests, and read-only feedback with all 5 status filters, route editor prefill, and bus request editor/approval.
+- **Recycle Bin**: Restore and permanently delete recycled routes, stops, and sync errors.
+- **Bus Directory**: List, add, edit, hide/publish, and delete bus operators.
+- **History & Errors**: Filterable audit log with cursor pagination; sync device health monitor with retry, clear, and delete controls.
+- **Advertisement**: My Advertisement campaign poster upload/delete (`ads-posters` Storage) and Start.io placement configuration.
+- **Analytics**: Live Supabase event metrics, activity breakdown, most viewed routes, and most searched bus stands.
+- **Localization**: English, Hindi, and Punjabi language selector for primary navigation.
 
-## Implemented
-- Kotlin Android Views, built programmatically (no XML layouts).
-- Supabase Auth email/password login; validates the signed-in UID against the configured owner UID.
-- Token refresh and owner-only Bearer authorization for every privileged request.
-- Supabase public publishable key only in the client; service-role key is never included.
-- Room local cache for routes, places and revision cursor.
-- First-install snapshot copied from the public Bustime repository (dataVersion 74, snapshotRevision 14; 49 places, 55 routes), followed by paged delta sync.
-- Route list, correction/edit, add, copy, return (reversed intermediate stops and blank timings), delete.
-- Stop list, add/edit, usage check before delete.
-- Recycle Bin restore and permanent delete.
-- Review Center for all four submission tables; feedback is read-only and only pending/reviewed.
-- English, Hindi and Punjabi language selector and localized primary navigation.
-- GitHub Actions APK workflow, 7-day artifact retention and private GitHub Release.
+## Environment Variables
+Copy `.env.example` to `.env` if you want to override the public Supabase client configuration:
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
+- `VITE_OWNER_UID`
 
-## Supabase
-Project: `mdryxbvmqsphbfkvqtnf`
-URL: `https://mdryxbvmqsphbfkvqtnf.supabase.co`
+Never place the Supabase service-role key in client code.
 
-Existing functions used:
-- `mdm-publish` — privileged actions.
-- `bustime-data-sync` — public status and change feed.
+## Scripts
+- `npm run dev` — Starts the Vite dev server on `0.0.0.0:3000`.
+- `npm run build` — Type-checks and builds the production bundle.
+- `npm run lint` — Runs `tsc --noEmit`.
 
-The `mdm-publish` Edge Function was updated to accept only a valid Supabase Auth Bearer token belonging to the owner. The legacy password body path is no longer accepted. The app does not call `mdm-password`.
-
-The revision counter was reconciled to the maximum change-log revision (92). No database tables or RLS policies were altered.
-
-## Build
-GitHub Actions builds automatically on pushes using `com.admin`, or manually via Actions → Build Admin APK → Run workflow. The manual application ID input defaults to `com.admin`.
-
-The app display name is Admin and the Android application ID is `com.admin`. A stable private signing keystore must also be configured before producing long-term upgradeable owner APKs. See [configuration checklist](docs/CONFIGURATION.md).
-
-## Scope
-Ads, app-content settings, analytics and the public app's update screens remain in Web Admin / public Bustime as described in the supplied rebuild specification. This repository does not modify those projects.
-
-## Important repository visibility step
-The repository is currently **public**. The available GitHub connection can create and edit source files but cannot change repository visibility. Before distributing this owner-only app, change it manually in GitHub: open Settings → General → Danger Zone → Change repository visibility → Make private. Confirm the change. Do not add private signing credentials to this repository.
+## Omitted Android-Only Features
+- **Check for Update (APK self-updater)**: Not applicable to web apps; updates ship on deploy.
+- **Gradle / GitHub Actions APK workflow**: Removed after migration to React/Vite.
