@@ -131,6 +131,7 @@ class MainActivity:ComponentActivity() {
     Triple(tr("Review Center","रिव्यू सेंटर","ਰੀਵਿਊ ਸੈਂਟਰ"),0xff8057a6.toInt(),{reviews()}),
     Triple(tr("Bus Directory","बस डायरेक्टरी","ਬੱਸ ਡਾਇਰੈਕਟਰੀ"),0xff167f91.toInt(),{busDirectory()}),
     Triple(tr("History","हिस्ट्री","ਇਤਿਹਾਸ"),0xffb36a35.toInt(),{history(true)}),
+    Triple(tr("Errors","त्रुटियाँ","ਗਲਤੀਆਂ"),0xffb42318.toInt(),{errors()}),
     Triple(tr("Add Route","रूट जोड़ें","ਰੂਟ ਜੋੜੋ"),0xff16845f.toInt(),{editRoute(null)}),
     Triple(tr("Correction Route","रूट सुधारें","ਰੂਟ ਸੋਧੋ"),0xff277b9b.toInt(),{correctionRouteList()}),
     Triple(tr("Add Bus Stop","बस स्टॉप जोड़ें","ਬੱਸ ਸਟਾਪ ਜੋੜੋ"),0xff4b7c4a.toInt(),{editPlace(null)})
@@ -715,18 +716,6 @@ class MainActivity:ComponentActivity() {
   actions.addView(toolbarAction("Latest first"){history(true)},LinearLayout.LayoutParams(0,dp(42),1f))
   add(actions)
 
-  add(text("DEVICE SYNC MONITORING",15,true))
-  add(text("Device sync health and failed changes reported by installed Bustime devices.",12).apply{setTextColor(0xff64748b.toInt())})
-  val monitorBar=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
-  val monitorStatus=Spinner(this)
-  monitorStatus.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Pending errors","All errors","Resolved","Superseded"))
-  monitorStatus.setSelection(when(historyMonitorStatusValue){"all"->1;"resolved"->2;"superseded"->3;else->0})
-  monitorBar.addView(monitorStatus,LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(8)})
-  monitorBar.addView(toolbarAction("Refresh Monitor"){historyMonitorStatusValue=listOf("pending","all","resolved","superseded")[monitorStatus.selectedItemPosition];loadHistoryMonitor()},LinearLayout.LayoutParams(0,dp(42),1f))
-  add(monitorBar)
-  historyMonitorList=LinearLayout(this).apply{orientation=1}
-  add(historyMonitorList!!)
-
   add(text("FILTER HISTORY",15,true))
   fun filterSpinner(values:List<String>,selected:Int):Spinner{
    val s=Spinner(this);s.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,values);s.setSelection(selected.coerceIn(0,values.lastIndex));return s
@@ -764,7 +753,6 @@ class MainActivity:ComponentActivity() {
   historyList=LinearLayout(this).apply{orientation=1}
   add(historyList!!)
   loadHistoryPage(reset)
-  loadHistoryMonitor()
  }
  private fun loadHistoryPage(reset:Boolean){
   if(historyLoading)return
@@ -811,6 +799,20 @@ class MainActivity:ComponentActivity() {
     historyLoadButton?.isEnabled=historyHasMore
    }
   }
+ }
+ private fun errors(){
+  screen("Errors",true,"Device sync health and failed changes are shown here only. History contains published changes only.")
+  add(text("SYNC ERROR MONITORING",15,true))
+  val monitorBar=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
+  val monitorStatus=Spinner(this)
+  monitorStatus.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Pending errors","All errors","Resolved","Superseded"))
+  monitorStatus.setSelection(when(historyMonitorStatusValue){"all"->1;"resolved"->2;"superseded"->3;else->0})
+  monitorBar.addView(monitorStatus,LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(8)})
+  monitorBar.addView(toolbarAction("↻ Refresh Errors"){historyMonitorStatusValue=listOf("pending","all","resolved","superseded")[monitorStatus.selectedItemPosition];loadHistoryMonitor()},LinearLayout.LayoutParams(0,dp(42),1f))
+  add(monitorBar)
+  historyMonitorList=LinearLayout(this).apply{orientation=1}
+  add(historyMonitorList!!)
+  loadHistoryMonitor()
  }
  private fun loadHistoryMonitor(){
   if(historyMonitorLoading)return
