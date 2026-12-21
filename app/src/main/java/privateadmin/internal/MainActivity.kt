@@ -436,9 +436,9 @@ class MainActivity:ComponentActivity() {
     val toMatch=qTo.isBlank()||name(r.toId).contains(qTo,true)||r.toId.contains(qTo,true)
     if(!standMatch||!fromMatch||!toMatch)null else{
      val times=mutableListOf<String>()
-     if(standStop!=null)times.add("Bus Stand (\${name(standStop.first)}): "+standStop.second.ifBlank{"Time not added"})
-     if(qFrom.isNotBlank())times.add("From (\${name(fromStop.first)}): "+fromStop.second.ifBlank{"Time not added"})
-     if(qTo.isNotBlank())times.add("To (\${name(toStop.first)}): "+toStop.second.ifBlank{"Time not added"})
+     if(standStop!=null)times.add("Bus Stand (${name(standStop.first)}): "+standStop.second.ifBlank{"Time not added"})
+     if(qFrom.isNotBlank())times.add("From (${name(fromStop.first)}): "+fromStop.second.ifBlank{"Time not added"})
+     if(qTo.isNotBlank())times.add("To (${name(toStop.first)}): "+toStop.second.ifBlank{"Time not added"})
      val sortValue=when{
       qStand.isNotBlank()->standStop?.second
       qFrom.isNotBlank()->fromStop.second
