@@ -945,26 +945,29 @@ class MainActivity:ComponentActivity() {
    row.addView(text("Last seen: "+historyDate(d.optString("last_seen_at"))+"  ·  Error: "+d.optString("last_error").ifBlank{"—"},11))
    list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
   }
+  val sectionActions=LinearLayout(this).apply{orientation=0}
+  sectionActions.addView(button("Clear All Errors",true){if(errors.length()>0)confirm("Move all errors in this section to the Errors Recycle Bin?"){task{api.history(JSONObject().put("action","sync-error-manage").put("manage_action","clear-all"));toast("Errors moved to Recycle Bin.");loadHistoryMonitor()}}},LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(5)})
+  sectionActions.addView(button("Delete All Errors",false){if(errors.length()>0)confirm("Permanently delete all active sync errors and all recycled sync errors? This cannot be undone."){task{api.history(JSONObject().put("action","sync-error-manage").put("manage_action","delete-all"));toast("Errors permanently deleted.");loadHistoryMonitor()}}},LinearLayout.LayoutParams(0,dp(46),1f))
+  list.addView(sectionActions)
   list.addView(text("FAILED CHANGE RECORDS",12,true).apply{setPadding(0,dp(8),0,dp(3))})
   if(errors.length()==0)list.addView(text("No matching sync errors.",12))
   for(i in 0 until errors.length()){
    val e=errors.optJSONObject(i)?:continue
-   val device=e.optString("device_id")
-   val revision=e.optLong("revision")
-   val entityType=e.optString("entity_type")
-   val entityId=e.optString("entity_id")
+   val device=e.optString("device_id");val revision=e.optLong("revision");val entityType=e.optString("entity_type");val entityId=e.optString("entity_id")
    val row=LinearLayout(this).apply{orientation=1;setPadding(dp(10),dp(8),dp(10),dp(8));background=GradientDrawable().apply{setColor(0xfffff7ed.toInt());cornerRadius=dp(10).toFloat()}}
    row.addView(text(e.optString("status").uppercase()+" · Revision $revision",12,true))
    row.addView(text("Device: $device  ·  $entityType · $entityId",11))
    row.addView(text(e.optString("error_code")+": "+e.optString("error_message"),11))
    row.addView(text("Attempts: "+e.optInt("attempts")+"  ·  Next retry: "+historyDate(e.optString("next_retry_at")),11))
-   if(e.optString("status")=="pending")row.addView(button("Retry now"){task{
-    api.history(JSONObject().put("action","sync-retry").put("device_id",device).put("revision",revision).put("entity_type",entityType).put("entity_id",entityId))
-    toast("Retry scheduled.")
-    loadHistoryMonitor()
-   }})
-   list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
+   if(e.optString("status")=="pending")row.addView(button("Retry now"){task{api.history(JSONObject().put("action","sync-retry").put("device_id",device).put("revision",revision).put("entity_type",entityType).put("entity_id",entityId));toast("Retry scheduled.");loadHistoryMonitor()}})
+   val actions=LinearLayout(this).apply{orientation=0}
+   actions.addView(button("Clear"){confirm("Move this error to the Errors Recycle Bin?"){task{api.history(JSONObject().put("action","sync-error-manage").put("manage_action","clear").put("device_id",device).put("revision",revision).put("entity_type",entityType).put("entity_id",entityId));toast("Error moved to Recycle Bin.");loadHistoryMonitor()}}},LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(5)})
+   actions.addView(button("Delete",false){confirm("Permanently delete this error? This cannot be undone."){task{api.history(JSONObject().put("action","sync-error-manage").put("manage_action","delete").put("device_id",device).put("revision",revision).put("entity_type",entityType).put("entity_id",entityId));toast("Error permanently deleted.");loadHistoryMonitor()}}},LinearLayout.LayoutParams(0,dp(44),1f))
+   row.addView(actions);list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
   }
+  val bin=state.optJSONArray("recycle")?:JSONArray()
+  list.addView(text("ERRORS RECYCLE BIN · ${bin.length()}",12,true).apply{setPadding(0,dp(12),0,dp(4))})
+  if(bin.length()>0)list.addView(button("Open Errors Recycle Bin"){recycle()})
  }
  private fun historyIdentity(row:JSONObject):String=listOf(row.optString("id").ifBlank{row.optString("revision")+"|"+row.optString("entity_type")+"|"+row.optString("entity_id")+"|"+row.optString("operation")+"|"+row.optString("created_at")},row.optJSONObject("before")?.toString().orEmpty(),row.optJSONObject("payload")?.toString().orEmpty()).joinToString("|")
  private fun historyChanged(row:JSONObject):String{
@@ -1042,14 +1045,32 @@ class MainActivity:ComponentActivity() {
  }
  private fun recycle(){
   screen("Recycle Bin");add(toolbarAction("↻  Refresh"){recycle()})
-  task{val a=api.publish(JSONObject().put("action","recycle-list")).optJSONArray("items")?:JSONArray()
-   if(a.length()==0)add(text("Recycle Bin is empty.",14))
+  task{
+   val a=api.publish(JSONObject().put("action","recycle-list")).optJSONArray("items")?:JSONArray()
+   val monitor=api.history(JSONObject().put("action","sync-monitor").put("status","all"))
+   val errorBin=monitor.optJSONArray("recycle")?:JSONArray()
+   add(text("ROUTES & BUS STOPS",13,true))
+   if(a.length()==0)add(text("No route or bus-stop items in this section.",13))
    for(i in 0 until a.length()){val x=a.getJSONObject(i);val id=x.optLong("id");val type=x.optString("entity_type");val entity=x.optString("entity_id");val deleted=x.optString("deleted_at").replace('T',' ').take(16)
     val payload=x.optJSONObject("payload")?:JSONObject();val label=when(type){"route"->{val places=dao.allPlaces();(places.firstOrNull{it.id==payload.optString("from")}?.let{placeName(it)}?:payload.optString("from"))+" → "+(places.firstOrNull{it.id==payload.optString("to")}?.let{placeName(it)}?:payload.optString("to"))};"place"->payload.optJSONObject("name")?.optString("en").orEmpty().ifBlank{entity};else->entity}
     val card=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(12),dp(14),dp(12));background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(15).toFloat();setStroke(dp(1),0xffe1e7ef.toInt())}}
     card.addView(text(label.ifBlank{entity},16,true));card.addView(text(type.uppercase()+" · ID: "+entity,12));card.addView(text("Deleted: "+deleted,11))
     val actions=LinearLayout(this).apply{orientation=0};actions.addView(button("Restore"){task{val r=restoreRecycleItem(id);toast("Restored · revision "+r.optLong("revision"));prepareData();recycle()}},LinearLayout.LayoutParams(0,dp(46),1f))
     actions.addView(button("Permanent Delete",false){confirm("Permanently delete this item? This cannot be undone."){task{api.publish(JSONObject().put("action","recycle-purge").put("id",id));toast("Permanently deleted");recycle()}}},LinearLayout.LayoutParams(0,dp(46),1f))
+    card.addView(actions);add(card)
+   }
+   add(text("SYNC ERRORS",13,true).apply{setPadding(0,dp(14),0,dp(4))})
+   if(errorBin.length()==0)add(text("No recycled sync errors.",13))
+   for(i in 0 until errorBin.length()){
+    val item=errorBin.optJSONObject(i)?:continue;val binId=item.optLong("id");val snap=item.optJSONObject("snapshot")?:JSONObject()
+    val card=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(12),dp(14),dp(12));background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(15).toFloat();setStroke(dp(1),0xffe1e7ef.toInt())}}
+    card.addView(text(snap.optString("error_code")+" · "+snap.optString("entity_type")+" · "+snap.optString("entity_id"),15,true))
+    card.addView(text("Status: "+snap.optString("status")+" · Revision: "+snap.optLong("revision"),12))
+    card.addView(text(snap.optString("error_message"),12))
+    card.addView(text("Moved: "+historyDate(item.optString("archived_at")),11))
+    val actions=LinearLayout(this).apply{orientation=0}
+    actions.addView(button("Restore"){confirm("Restore this error to the active error list?"){task{api.history(JSONObject().put("action","sync-error-manage").put("manage_action","restore").put("bin_id",binId));toast("Error restored.");recycle()}}},LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(5)})
+    actions.addView(button("Permanent Delete",false){confirm("Permanently delete this recycled error? This cannot be undone."){task{api.history(JSONObject().put("action","sync-error-manage").put("manage_action","purge").put("bin_id",binId));toast("Recycled error permanently deleted.");recycle()}}},LinearLayout.LayoutParams(0,dp(46),1f))
     card.addView(actions);add(card)
    }
   }
