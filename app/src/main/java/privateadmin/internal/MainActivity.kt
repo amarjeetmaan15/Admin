@@ -405,7 +405,7 @@ class MainActivity:ComponentActivity() {
   add(text("To",12,true));add(to)
   val results=LinearLayout(this).apply{orientation=1}
   add(results)
-  var searchJob:Job?=null
+  var searchJob:kotlinx.coroutines.Job?=null
   suspend fun render(){
    val qStand=busStand.text.toString().trim()
    val qFrom=from.text.toString().trim()
