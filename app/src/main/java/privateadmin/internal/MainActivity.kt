@@ -394,9 +394,9 @@ class MainActivity:ComponentActivity() {
   }
  }
  private fun findRoute(){
-  screen("Find Route",true,"Search by a bus stand or choose both From and To. Open a result to view or correct it.")
+  screen("Find Route",true,"Search by a bus stand or choose both From and To. Matching stop times are shown and results are sorted by time.")
   add(text("SEARCH ROUTES",15,true))
-  add(text("Use any one search method, or combine them to narrow results.",12).apply{setTextColor(0xff64748b.toInt())})
+  add(text("Search a bus stand, or enter From and To. The time for each searched stop is shown below.",12).apply{setTextColor(0xff64748b.toInt())})
   val busStand=input("Bus stand / any stop name")
   val from=input("From")
   val to=input("To")
@@ -413,32 +413,58 @@ class MainActivity:ComponentActivity() {
    val all=dao.allRoutes()
    val places=dao.allPlaces()
    fun name(id:String)=placeName(places.firstOrNull{it.id==id}?:PlaceRow(id,"place","{}"))
-   val rows=all.filter{r->
+   fun minutes(value:String):Int?{
+    val match=Regex("^([01]\\d|2[0-3]):([0-5]\\d)$").matchEntire(value.trim())?:return null
+    return match.groupValues[1].toInt()*60+match.groupValues[2].toInt()
+   }
+   val rows=all.mapNotNull{r->
     val j=JSONObject(r.payload)
-    val stopIds=mutableListOf(r.fromId)
+    val routeStops=mutableListOf<Pair<String,String>>()
+    routeStops.add(r.fromId to j.optString("time").takeUnless{it=="null"}.orEmpty())
     val stops=j.optJSONArray("stops")?:JSONArray()
-    for(i in 0 until stops.length())stopIds.add(stops.optJSONObject(i)?.optString("place")?:stops.optString(i))
-    stopIds.add(r.toId)
-    val standMatch=qStand.isBlank()||stopIds.any{id->name(id).contains(qStand,true)||id.contains(qStand,true)}
+    for(i in 0 until stops.length()){
+     val stop=stops.optJSONObject(i)
+     if(stop!=null)routeStops.add(stop.optString("place") to stop.optString("time").takeUnless{it=="null"}.orEmpty())
+     else routeStops.add(stops.optString(i) to "")
+    }
+    routeStops.add(r.toId to j.optString("arrive").takeUnless{it.isBlank()||it=="null"}.orEmpty())
+    val standStop=if(qStand.isBlank())null else routeStops.firstOrNull{(id,_)->name(id).contains(qStand,true)||id.contains(qStand,true)}
+    val fromStop=routeStops.first()
+    val toStop=routeStops.last()
+    val standMatch=qStand.isBlank()||standStop!=null
     val fromMatch=qFrom.isBlank()||name(r.fromId).contains(qFrom,true)||r.fromId.contains(qFrom,true)
     val toMatch=qTo.isBlank()||name(r.toId).contains(qTo,true)||r.toId.contains(qTo,true)
-    standMatch&&fromMatch&&toMatch
-   }
+    if(!standMatch||!fromMatch||!toMatch)null else{
+     val times=mutableListOf<String>()
+     if(standStop!=null)times.add("Bus Stand (\${name(standStop.first)}): "+standStop.second.ifBlank{"Time not added"})
+     if(qFrom.isNotBlank())times.add("From (\${name(fromStop.first)}): "+fromStop.second.ifBlank{"Time not added"})
+     if(qTo.isNotBlank())times.add("To (\${name(toStop.first)}): "+toStop.second.ifBlank{"Time not added"})
+     val sortValue=when{
+      qStand.isNotBlank()->standStop?.second
+      qFrom.isNotBlank()->fromStop.second
+      qTo.isNotBlank()->toStop.second
+      else->fromStop.second
+     }
+     Triple(r,times.joinToString("  ·  "),minutes(sortValue.orEmpty()))
+    }
+   }.sortedWith(compareBy<Triple<RouteRow,String,Int?>>{it.third==null}.thenBy{it.third?:Int.MAX_VALUE}.thenBy{it.first.id})
    results.removeAllViews()
-   results.addView(countLabel(rows.size,"matching routes"))
+   results.addView(countLabel(rows.size,"matching routes · sorted by time"))
    if(qStand.isBlank()&&qFrom.isBlank()&&qTo.isBlank()){
     results.addView(text("Enter a bus stand, or enter both From and To to find a route.",13))
     return
    }
    if(rows.isEmpty())results.addView(text("No matching route found. Try a shorter stop name or check From and To.",13))
-   rows.forEachIndexed{index,r->
+   rows.forEach{match->
+    val r=match.first
     val card=LinearLayout(this).apply{
      orientation=1;setPadding(dp(12),dp(11),dp(12),dp(11))
      background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(12).toFloat();setStroke(dp(1),0xffdfe6ef.toInt())}
     }
     card.addView(text(name(r.fromId)+" → "+name(r.toId),15,true))
     val j=JSONObject(r.payload)
-    card.addView(text(listOf("Route ID: "+r.id,r.time?.let{"Departure: $it"},j.optString("service").takeIf{it.isNotBlank()}?.let{"Bus: $it"}).filterNotNull().joinToString("  ·  "),11).apply{setTextColor(0xff64748b.toInt());setPadding(0,dp(4),0,dp(7))})
+    val details=listOf("Route ID: "+r.id,match.second,j.optString("service").takeIf{it.isNotBlank()}?.let{"Bus: $it"}).filterNotNull().filter{it.isNotBlank()}.joinToString("\n")
+    card.addView(text(details,12).apply{setTextColor(0xff475569.toInt());setPadding(0,dp(5),0,dp(8))})
     val actions=LinearLayout(this).apply{orientation=0}
     actions.addView(button("View Route",false){routeDetail(r)},LinearLayout.LayoutParams(0,dp(42),1f).apply{marginEnd=dp(5)})
     actions.addView(button("Correct Route",true){editRoute(r,backAction={findRoute()})},LinearLayout.LayoutParams(0,dp(42),1f).apply{marginStart=dp(5)})
