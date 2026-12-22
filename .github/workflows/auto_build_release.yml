@@ -45,13 +45,23 @@ jobs:
         id: keystore
         env:
           KEYSTORE_B64: ${{ secrets.TESTING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SIGNING_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
+          # Use the owner keystore only when the complete credential set exists.
+          # Otherwise let Gradle use its standard debug keystore.
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$SIGNING_ALIAS" ] && [ -n "$SIGNING_PASSWORD" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/owner.jks"
+            if ! keytool -list -keystore "$RUNNER_TEMP/owner.jks" -storepass "$STORE_PASSWORD" -alias "$SIGNING_ALIAS" >/dev/null 2>&1; then
+              echo "::error::Configured Android signing keystore, password, or alias is invalid."
+              exit 1
+            fi
             echo "TESTING_KEYSTORE_PATH=$RUNNER_TEMP/owner.jks" >> "$GITHUB_ENV"
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Owner signing credentials incomplete; using standard debug signing."
           fi
 
       - name: Build Debug APK
