@@ -1,33 +1,29 @@
-# Bustime Admin (React Web App)
+# Private Bustime Admin App (Native Android)
 
-Web rewrite of the private Bustime Operations owner console (`amarjeetmaan15/Admin`), built with React, Vite, TypeScript, and Tailwind CSS.
+This repository contains the 100% **Native Android** owner app (Kotlin + Android SDK + Room + Coroutines) for managing Bustime routes, bus stops, review queues, bus directory listings, advertisements, sync health, recycle bin, history, and analytics.
 
-## Ported Features
-- **Owner Sign-In**: Supabase Auth email/password login validating the configured owner UID, with automatic token refresh.
-- **Data Sync & Local Cache**: Seeds the bundled `public/routes.json` snapshot on first load and applies paged delta sync from `bustime-data-sync` (plus full snapshot reload).
-- **Routes**: Route List (R-number/text search, scroll restoration), Find Route (stop/From/To chronological search), Route Detail (passenger timeline, Correct, Copy, Return, Delete), full-page Route Editor (Add Start, inline insert, autocomplete excluding duplicates, time picker, Move Up/Down/Remove, circular route check), and Route Preview with optimistic revision publishing.
-- **Bus Stops**: Bus Stop List, Detail (EN/HI/PA names, blocking-route check before delete), Add/Correction Editor (preserving blank translations), and Preview.
-- **Review Center**: Shared queue across route requests, route corrections, bus operator requests, and read-only feedback with all 5 status filters, route editor prefill, and bus request editor/approval.
-- **Recycle Bin**: Restore and permanently delete recycled routes, stops, and sync errors.
-- **Bus Directory**: List, add, edit, hide/publish, and delete bus operators.
-- **History & Errors**: Filterable audit log with cursor pagination; sync device health monitor with retry, clear, and delete controls.
-- **Advertisement**: My Advertisement campaign poster upload/delete (`ads-posters` Storage) and Start.io placement configuration.
-- **Analytics**: Live Supabase event metrics, activity breakdown, most viewed routes, and most searched bus stands.
-- **Localization**: English, Hindi, and Punjabi language selector for primary navigation.
+**No React, TypeScript, Vite, HTML, CSS, JavaScript, or WebView is used.**
 
-## Environment Variables
-Copy `.env.example` to `.env` if you want to override the public Supabase client configuration:
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_PUBLISHABLE_KEY`
-- `VITE_OWNER_UID`
+## Owner-controlled identity
+- App display name: `Admin`
+- Android application ID/package: `com.admin` (configurable via `APP_APPLICATION_ID`)
+- Keep this repository private. Never publish the APK to Google Play.
 
-Never place the Supabase service-role key in client code.
+## Architecture & Files
+- `app/src/main/java/privateadmin/internal/Config.kt` — Supabase public client config and owner UID.
+- `app/src/main/java/privateadmin/internal/LocalStore.kt` — Room database (`places`, `routes`, `sync_meta`).
+- `app/src/main/java/privateadmin/internal/SnapshotSeeder.kt` — First-install seed from `app/src/main/assets/routes.json`.
+- `app/src/main/java/privateadmin/internal/SupabaseApi.kt` — Auth sign-in/refresh, `mdm-publish`, `mdm-history`, `bustime-data-sync`, `ad_settings`, `ads-posters` Storage, `bus_operators`, and `analytics_events`.
+- `app/src/main/java/privateadmin/internal/SyncEngine.kt` — Paged delta sync with cursor validation.
+- `app/src/main/java/privateadmin/internal/UiText.kt` — English, Hindi, and Punjabi string helper.
+- `app/src/main/java/privateadmin/internal/AdminUi.kt` — Redesigned native Android design system (palette, `RippleDrawable` buttons, cards, segmented tabs, tabular numerals, and `Canvas`-drawn vector icons).
+- `app/src/main/java/privateadmin/internal/MainActivity.kt` — All native Android screens (Sign In, Operations Home, Route List, Correction Route, Find Route, Route Detail, Route Editor & Preview, Bus Stop List/Detail/Editor/Preview, Review Center, Recycle Bin, Bus Directory, History, Errors, Advertisement, Analytics, and APK Updater).
+- `app/src/main/res/` — App icon vector (`admin_logo.xml`), `strings.xml`, `styles.xml`, and `file_paths.xml`.
 
-## Scripts
-- `npm run dev` — Starts the Vite dev server on `0.0.0.0:3000`.
-- `npm run build` — Type-checks and builds the production bundle.
-- `npm run lint` — Runs `tsc --noEmit`.
+## Build APK via GitHub Actions
+Push to `main`/`master` or run **Actions → Build Admin APK → Run workflow**.
+- Builds `:app:assembleDebug` using JDK 17, Android SDK 35, AGP 8.7.3, Kotlin 2.0.21, and Gradle 8.9.
+- Signs with `ownerKey` if secrets `TESTING_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` are configured.
+- Uploads `Private-Admin-APK` (7-day retention) and creates a tagged GitHub Release (`build-<run_number>`) compatible with the in-app **Check for Update** feature.
 
-## Omitted Android-Only Features
-- **Check for Update (APK self-updater)**: Not applicable to web apps; updates ship on deploy.
-- **Gradle / GitHub Actions APK workflow**: Removed after migration to React/Vite.
+See [configuration checklist](docs/CONFIGURATION.md) for owner setup steps.
