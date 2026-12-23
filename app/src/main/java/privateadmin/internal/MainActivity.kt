@@ -714,7 +714,7 @@ class MainActivity : ComponentActivity() {
             val candidate = (0 until releases.length()).mapNotNull { index ->
                 val release = releases.optJSONObject(index) ?: return@mapNotNull null
                 if (release.optBoolean("draft", true) || release.optBoolean("prerelease", false)) return@mapNotNull null
-                val code = Regex("build-(\\\\d+)", RegexOption.IGNORE_CASE)
+                val code = Regex("build-(\\d+)", RegexOption.IGNORE_CASE)
                     .find(release.optString("tag_name"))?.groupValues?.get(1)?.toLongOrNull()
                     ?: return@mapNotNull null
                 val assets = release.optJSONArray("assets") ?: return@mapNotNull null
