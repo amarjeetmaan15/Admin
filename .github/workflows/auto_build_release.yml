@@ -49,7 +49,7 @@ jobs:
           SIGNING_ALIAS: ${{ secrets.KEY_ALIAS }}
           SIGNING_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          # Use the owner keystore only when the complete credential set exists.
+          # Validate and use the owner keystore when the complete credential set exists.
           # Otherwise let Gradle use its standard debug keystore.
           if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$SIGNING_ALIAS" ] && [ -n "$SIGNING_PASSWORD" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/owner.jks"
