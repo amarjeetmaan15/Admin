@@ -691,8 +691,10 @@ class MainActivity : ComponentActivity() {
     private fun checkForUpdate() {
         task {
             toast("Checking for updates…")
-            val release = withContext(Dispatchers.IO) {
-                val connection = URL("https://api.github.com/repos/amarjeetmaan15/Admin/releases/latest")
+            // Only install published, non-draft, non-prerelease APKs. Debug/testing
+            // builds must never be offered as phone updates.
+            val releases = withContext(Dispatchers.IO) {
+                val connection = URL("https://api.github.com/repos/amarjeetmaan15/Admin/releases?per_page=100")
                     .openConnection() as HttpURLConnection
                 connection.connectTimeout = 15000
                 connection.readTimeout = 20000
@@ -702,36 +704,46 @@ class MainActivity : ComponentActivity() {
                     if (connection.responseCode !in 200..299) {
                         throw IllegalStateException("Update check failed (HTTP ${connection.responseCode}).")
                     }
-                    JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                    JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
                 } finally {
                     connection.disconnect()
                 }
             }
-            val assets = release.optJSONArray("assets") ?: JSONArray()
-            var apkUrl = ""
-            for (i in 0 until assets.length()) {
-                val asset = assets.optJSONObject(i) ?: continue
-                if (asset.optString("name").endsWith(".apk", true)) {
-                    apkUrl = asset.optString("browser_download_url")
-                    if (apkUrl.isNotBlank()) break
+
+            data class UpdateCandidate(val code: Long, val apkUrl: String, val tag: String)
+            val candidate = (0 until releases.length()).mapNotNull { index ->
+                val release = releases.optJSONObject(index) ?: return@mapNotNull null
+                if (release.optBoolean("draft", true) || release.optBoolean("prerelease", false)) return@mapNotNull null
+                val code = Regex("build-(\\\\d+)", RegexOption.IGNORE_CASE)
+                    .find(release.optString("tag_name"))?.groupValues?.get(1)?.toLongOrNull()
+                    ?: return@mapNotNull null
+                val assets = release.optJSONArray("assets") ?: return@mapNotNull null
+                var url = ""
+                for (assetIndex in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(assetIndex) ?: continue
+                    if (asset.optString("name").endsWith(".apk", true)) {
+                        url = asset.optString("browser_download_url")
+                        if (url.isNotBlank()) break
+                    }
                 }
-            }
-            if (apkUrl.isBlank()) throw IllegalStateException("No APK is attached to the latest release.")
-            if (!apkUrl.startsWith("https://github.com/amarjeetmaan15/Admin/releases/download/")) {
-                throw IllegalStateException("Invalid update download address.")
-            }
-            val latestCode = Regex("build-(\\d+)", RegexOption.IGNORE_CASE)
-                .find(release.optString("tag_name"))?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                if (url.isBlank() || !url.startsWith("https://github.com/amarjeetmaan15/Admin/releases/download/")) {
+                    return@mapNotNull null
+                }
+                UpdateCandidate(code, url, release.optString("tag_name"))
+            }.maxByOrNull { it.code }
+                ?: throw IllegalStateException("No signed stable APK release is available yet.")
+
             val installedInfo = packageManager.getPackageInfo(packageName, 0)
             @Suppress("DEPRECATION")
             val installedCode = if (Build.VERSION.SDK_INT >= 28) installedInfo.longVersionCode else installedInfo.versionCode.toLong()
-            if (latestCode <= installedCode) {
-                toast("You're using the latest version.")
+            if (candidate.code <= installedCode) {
+                toast("You're using the latest version (Build ${installedCode}).")
                 return@task
             }
-            toast("New update found. Downloading…")
+
+            toast("New update ${candidate.tag} found. Downloading…")
             val apk = withContext(Dispatchers.IO) {
-                val connection = URL(apkUrl).openConnection() as HttpURLConnection
+                val connection = URL(candidate.apkUrl).openConnection() as HttpURLConnection
                 connection.connectTimeout = 15000
                 connection.readTimeout = 60000
                 connection.instanceFollowRedirects = true
@@ -739,19 +751,60 @@ class MainActivity : ComponentActivity() {
                     if (connection.responseCode !in 200..299) {
                         throw IllegalStateException("APK download failed (HTTP ${connection.responseCode}).")
                     }
-                    val file = File(cacheDir, "admin-update.apk")
+                    val file = File(cacheDir, "admin-update-${candidate.code}.apk")
                     connection.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+                    if (!file.isFile || file.length() <= 0L) {
+                        throw IllegalStateException("Downloaded APK is empty.")
+                    }
                     file
                 } finally {
                     connection.disconnect()
                 }
             }
-            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", apk)
+
+            val archiveFlags = if (Build.VERSION.SDK_INT >= 28) {
+                android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                android.content.pm.PackageManager.GET_SIGNATURES
+            }
+            @Suppress("DEPRECATION")
+            val downloadedInfo = packageManager.getPackageArchiveInfo(apk.absolutePath, archiveFlags)
+                ?: throw IllegalStateException("Downloaded file is not a valid Android APK.")
+            if (downloadedInfo.packageName != packageName) {
+                throw IllegalStateException("Update package mismatch: expected $packageName, received ${downloadedInfo.packageName}.")
+            }
+            @Suppress("DEPRECATION")
+            val downloadedCode = if (Build.VERSION.SDK_INT >= 28) downloadedInfo.longVersionCode else downloadedInfo.versionCode.toLong()
+            if (downloadedCode != candidate.code) {
+                throw IllegalStateException("APK version mismatch: release tag is Build ${candidate.code}, but APK versionCode is ${downloadedCode}.")
+            }
+
+            @Suppress("DEPRECATION")
+            val installedSigningInfo = packageManager.getPackageInfo(packageName, archiveFlags)
+            val signaturesMatch = if (Build.VERSION.SDK_INT >= 28) {
+                val installedSigners = installedSigningInfo.signingInfo?.apkContentsSigners
+                    ?.map { it.toCharsString() }?.toSet()
+                val downloadedSigners = downloadedInfo.signingInfo?.apkContentsSigners
+                    ?.map { it.toCharsString() }?.toSet()
+                installedSigners != null && installedSigners.isNotEmpty() && installedSigners == downloadedSigners
+            } else {
+                @Suppress("DEPRECATION")
+                val installedSigners = installedSigningInfo.signatures?.map { it.toCharsString() }?.toSet()
+                @Suppress("DEPRECATION")
+                val downloadedSigners = downloadedInfo.signatures?.map { it.toCharsString() }?.toSet()
+                installedSigners != null && installedSigners.isNotEmpty() && installedSigners == downloadedSigners
+            }
+            if (!signaturesMatch) {
+                throw IllegalStateException("Update blocked: this APK is signed with a different key than the installed app. Restore the original Admin signing key in GitHub Actions before publishing an update.")
+            }
+
             if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
                 startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
                 toast("Allow app installs, then tap Check for Update again.")
                 return@task
             }
+            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", apk)
             val install = Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
