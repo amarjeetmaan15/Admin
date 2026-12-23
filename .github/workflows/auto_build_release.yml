@@ -88,11 +88,14 @@ jobs:
           path: "Admin-build-${{ github.run_number }}.apk"
           retention-days: 7
 
-      - name: Publish GitHub Release
+      # Never publish a runner-generated debug-signed APK as an in-app update.
+      # The phone can only update an existing install when the original signing key is reused.
+      - name: Publish signed stable GitHub Release
+        if: steps.keystore.outputs.configured == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "build-${{ github.run_number }}"
           name: "Admin Build #${{ github.run_number }}"
           files: "Admin-build-${{ github.run_number }}.apk"
-          prerelease: true
+          prerelease: false
           make_latest: "true"
