@@ -44,10 +44,10 @@ jobs:
       - name: Decode owner signing keystore (if configured)
         id: keystore
         env:
-          KEYSTORE_B64: ${{ secrets.TESTING_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          SIGNING_ALIAS: ${{ secrets.KEY_ALIAS }}
-          SIGNING_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_B64: ${{ secrets.ADMIN_KEYSTORE_BASE64 || secrets.TESTING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ADMIN_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+          SIGNING_ALIAS: ${{ secrets.ADMIN_KEY_ALIAS || secrets.KEY_ALIAS }}
+          SIGNING_PASSWORD: ${{ secrets.ADMIN_KEY_PASSWORD || secrets.KEY_PASSWORD }}
         run: |
           # Validate and use the owner keystore when the complete credential set exists.
           # Otherwise let Gradle use its standard debug keystore.
@@ -67,9 +67,9 @@ jobs:
       - name: Build Debug APK
         env:
           APP_APPLICATION_ID: ${{ github.event.inputs.application_id || vars.APP_APPLICATION_ID || 'com.admin' }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.ADMIN_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ADMIN_KEY_ALIAS || secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ADMIN_KEY_PASSWORD || secrets.KEY_PASSWORD }}
         run: |
           APP_ID="${APP_APPLICATION_ID:-com.admin}"
           gradle :app:assembleDebug \
